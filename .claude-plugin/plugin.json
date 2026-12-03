@@ -1,0 +1,17 @@
+{
+  "name": "cozy-agent-office",
+  "version": "0.9.0",
+  "description": "A cozy pixel office that shows every Claude Code chat on your computer as a character: where it walks shows what it is doing. Runs locally; nothing leaves your machine.",
+  "author": {
+    "name": "Cozy Agent Office contributors"
+  },
+  "license": "MIT",
+  "keywords": [
+    "visualizer",
+    "pixel-art",
+    "agents",
+    "dashboard"
+  ],
+  "homepage": "https://github.com/jali-rk/cozy-agent-office",
+  "repository": "https://github.com/jali-rk/cozy-agent-office"
+}

@@ -1,0 +1,49 @@
+{
+  "name": "cozy-agent-office",
+  "version": "0.9.0",
+  "description": "A cozy pixel office that shows every Claude Code chat on your computer as a character: where it walks shows what it is doing. Runs locally; nothing leaves your machine.",
+  "bin": {
+    "agent-office": "cli.js"
+  },
+  "main": "server.js",
+  "files": [
+    "cli.js",
+    "server.js",
+    "hook.js",
+    "install-hooks.js",
+    "classify.js",
+    "common.js",
+    "demo.js",
+    "public/",
+    "hooks/",
+    "skills/",
+    ".claude-plugin/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "claude-code",
+    "agents",
+    "pixel-art",
+    "visualizer",
+    "dashboard",
+    "hooks"
+  ],
+  "license": "MIT",
+  "scripts": {
+    "start": "node cli.js start",
+    "demo": "node cli.js demo",
+    "check": "node --check server.js && node --check hook.js && node --check cli.js && node --check public/office.js && node --check public/music.js"
+  },
+  "homepage": "https://github.com/jali-rk/cozy-agent-office#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jali-rk/cozy-agent-office.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jali-rk/cozy-agent-office/issues"
+  }
+}

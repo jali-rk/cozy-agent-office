@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Cozy Agent Office</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main id="stage">
+    <canvas id="office"></canvas>
+    <header id="topbar">
+      <div class="brand"><span class="logo" aria-hidden="true"></span><div><b>Cozy Agent Office</b><small>Every Claude Code chat on this computer</small></div></div>
+      <nav id="counts" aria-label="Go to"></nav>
+      <div class="spacer"></div>
+      <div class="tools">
+        <button id="btn-fit" title="Show the whole office (F)">⤢ Whole office</button>
+        <button id="btn-labels" title="Choose what the name tags show (L)">🏷️ Names</button>
+        <button id="btn-music" title="Calm background music and ambience">♫ Music</button>
+        <button id="btn-sound" title="Alert sound when an agent needs you: off">🔕</button>
+        <button id="btn-key" title="Map key: what each place means (K)">?</button>
+      </div>
+    </header>
+    <div id="tooltip" hidden></div>
+    <section id="music" hidden></section>
+    <section id="legend" hidden>
+      <header><b>Map key</b><button class="x" title="Close (K)">×</button></header>
+      <div class="cols">
+        <div>
+          <h4>Working</h4>
+          <div><i style="background:#c08a4a"></i>Library: reading and exploring code</div>
+          <div><i style="background:#6aa0d8"></i>Own desk: writing code</div>
+          <div><i style="background:#7fd49a"></i>Engine room: tests, build, servers, packages, data</div>
+          <div><i style="background:#9bd0f0"></i>Web desk: researching online (extras use tablets)</div>
+          <div><i style="background:#e8e2d0"></i>Plan board: planning, thinking it through</div>
+          <div><i style="background:#d39be0"></i>Meeting room: briefing helpers</div>
+          <div><i style="background:#f0a3c4"></i>Another agent's desk: messaging that chat</div>
+          <div><i style="background:#ff6b6b"></i>Red ring: needs you</div>
+          <div><i style="background:#4fb3ff"></i>Blue ✓: finished, a new reply to read (click to clear)</div>
+        </div>
+        <div>
+          <h4>Break room (idle)</h4>
+          <div><i style="background:#d8b48a"></i>☕ Coffee: usually right after finishing a task</div>
+          <div><i style="background:#c96b6b"></i>🛋️ Lounge: sofa, chats</div>
+          <div><i style="background:#6c5ba0"></i>🎮 Game console: one or more players</div>
+          <div><i style="background:#2f8f5a"></i>🎱 Pool: alone or with a partner</div>
+          <div><i style="background:#2f6db5"></i>🏓 Table tennis: two free agents</div>
+          <div><i style="background:#a07a4c"></i>🚻 Washroom door: popped out for a bit (red light: in use)</div>
+          <div><i style="background:#e8a25a"></i>🐈 Miso, the office cat (click her)</div>
+          <div><i style="background:#9b8fc0"></i>Helpers wear caps and report back when done</div>
+        </div>
+      </div>
+      <p class="hint">Drag, the arrow keys or the mini map move around · scroll to zoom · H goes back to the start view · click an agent for details · double-click to follow</p>
+    </section>
+    <div id="empty" hidden>
+      <h2>The office is empty</h2>
+      <p>Start or continue any Claude Code chat (any VS Code window, any account, or the terminal) and its agent will walk in.</p>
+    </div>
+    <div id="conn" hidden>Reconnecting to the Cozy Agent Office server…</div>
+  </main>
+  <aside id="panel"></aside>
+  <script src="office.js"></script>
+  <script src="music.js"></script>
+</body>
+</html>
