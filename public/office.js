@@ -1850,6 +1850,7 @@ function draw(t) {
     ctx.globalAlpha = 1 - ph; ctx.fillStyle = '#e6e1f5'; ctx.font = `700 ${Math.round(8 + cam.zoom)}px ui-sans-serif, sans-serif`;
     ctx.textAlign = 'center'; ctx.fillText('z', zx + ph * 8, zy - ph * 14); ctx.globalAlpha = 1;
   }
+  if (hoverKey && !tooltip.hidden) placeTooltip(chars.get(hoverKey));
   drawMini(t);
 }
 
@@ -1936,9 +1937,12 @@ function plaque(x, y, icon, text, size, strong, color) {
 function bubble(x, y, text, bg, fg) {
   ctx.font = '600 11px ui-sans-serif, -apple-system, sans-serif';
   const w = ctx.measureText(text).width + 12, h = 18;
+  const ax = x;                         // the bubble's tail still points at the agent
+  x = keepInView(x, w);
   y = freeY(x, y - h, w, h + 4, -(h + 3)) + h;
   ctx.fillStyle = bg; roundRect(x - w / 2, y - h, w, h, 6); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(x - 4, y - 1); ctx.lineTo(x + 4, y - 1); ctx.lineTo(x, y + 4); ctx.fill();
+  const tx = Math.max(x - w / 2 + 8, Math.min(x + w / 2 - 8, ax));
+  ctx.beginPath(); ctx.moveTo(tx - 4, y - 1); ctx.lineTo(tx + 4, y - 1); ctx.lineTo(tx, y + 4); ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.fillText(text, x, y - h / 2);
 }
 // The hovered or selected agent's label: the chat title, bold, with its project folder underneath.
@@ -1950,6 +1954,7 @@ function nameCard(x, y, title, project, badge, key, waiting) {
   const pw = ctx.measureText(p).width;
   const bw = badge ? 18 : 0;
   const w = Math.max(tw + bw, pw) + 20, h = 40;
+  x = keepInView(x, w);
   const top = freeY(x, y - 8, w, h, h + 2);
   ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.98);
   ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRect(x - w / 2 + 1, top + 2, w, h, 8); ctx.fill();
@@ -1967,11 +1972,14 @@ function nameCard(x, y, title, project, badge, key, waiting) {
   ctx.textAlign = 'center';
   if (key) tagHits.push({ key, x: x - w / 2, y: top, w, h });
 }
+// Labels near the edge of the view slide inward so they're never cut off.
+function keepInView(x, w) { const cw = canvas.clientWidth; return Math.max(w / 2 + 6, Math.min(cw - w / 2 - 6, x)); }
 const tagHits = [];   // where each name tag was drawn this frame, so hovering a tag works too
 function tag(x, y, text, bg, fg, size, badge, key) {
   ctx.font = `500 ${size}px ui-sans-serif, -apple-system, sans-serif`;
   const bw = badge ? 14 : 0;
   const w = ctx.measureText(text).width + 10 + bw, h = 15;
+  x = keepInView(x, w);
   y = freeY(x, y - h / 2, w, h, h + 2) + h / 2;
   if (key) tagHits.push({ key, x: x - w / 2, y: y - h / 2, w, h });
   ctx.fillStyle = bg; roundRect(x - w / 2, y - h / 2, w, h, 4); ctx.fill();
@@ -1999,6 +2007,7 @@ window.addEventListener('mouseup', (e) => {
     const c = hit(e);
     if (c) select(c.sessionId, false);
     else if (catHit(e)) { addEffect(cat, '♥ mrrp', '#ffb3c8'); if (cat.state === 'sleep') { cat.state = 'sit'; cat.until = Date.now() + 6000; } }
+    else if (selectedId) { selectedId = null; follow = false; renderPanel(); }   // clicking empty space closes the agent's details
   }
   drag = null; canvas.classList.remove('dragging');
 });
@@ -2078,11 +2087,24 @@ function showTooltip(c, e) {
       + `<div class="tt-where"><span class="tt-folder">📁 ${esc(s.project)}</span>${acctBadge(s)}${whereOf(s) ? `<span class="muted">${whereOf(s)}</span>` : ''}</div>`
       + `<div class="tt-doing">${esc(stepText(s))}</div><div class="tt-hint">Click for details · double-click to follow</div>`;
   }
-  tooltip.innerHTML = html;
+  if (tooltip.innerHTML !== html) tooltip.innerHTML = html;
   tooltip.hidden = false;
-  const rect = canvas.getBoundingClientRect();
-  tooltip.style.left = Math.min(rect.width - 310, e.clientX - rect.left + 14) + 'px';
-  tooltip.style.top = (e.clientY - rect.top + 14) + 'px';
+  placeTooltip(c);
+}
+// Put the tooltip beside the agent (above-right of its head), never over its name label below the feet.
+// Falls back to the left, or below the label, when there's no room. Called every frame while hovering.
+function placeTooltip(c) {
+  if (tooltip.hidden || !c || c.x === null) return;
+  const w = tooltip.offsetWidth, h = tooltip.offsetHeight, cw = canvas.clientWidth, ch = canvas.clientHeight;
+  const [sx, headY] = toScreen(c.x, c.y - 26);
+  const [, feetY] = toScreen(c.x, c.y + 3);
+  const gap = Math.max(14, cam.zoom * 7);
+  let left = sx + gap, top = headY - h + 6;
+  if (left + w > cw - 8) left = sx - gap - w;                 // no room on the right: go left
+  if (top < TOP + 4) top = feetY + 52;                        // no room above: go below the name label
+  if (top + h > ch - 8) top = Math.max(TOP + 4, ch - 8 - h);
+  tooltip.style.left = Math.max(8, left) + 'px';
+  tooltip.style.top = top + 'px';
 }
 // ---------- new replies: an agent finished and you haven't looked yet ----------
 const SEEN_KEY = 'agentOffice.seenReplies';

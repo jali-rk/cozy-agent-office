@@ -115,6 +115,7 @@ The office opens close up, wherever most of the agents are.
 - Drag the office, use the arrow keys, or click or drag on the mini map in the bottom-right corner (dots: green working, red needs you, amber on a break).
 - Scroll to zoom. **Whole office** (`F`) zooms out to show everything, and `H` returns to the opening view.
 - The buttons in the top bar take you somewhere: **working** to the work floor, **on a break** (`B`) to the break room, **needs you** to that agent.
+- Click an agent for its details; click the empty floor (or press `Esc`) to close them again.
 - Hover a chat in the side list to highlight its character. Double-click a character to follow it.
 - `L` cycles the name-tag modes; `K` shows or hides the map key.
 
