@@ -83,7 +83,15 @@ function scanTranscript(file) {
       info.tokens = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0);
     }
     if (!info.lastPrompt && o.type === 'last-prompt' && typeof o.lastPrompt === 'string') info.lastPrompt = o.lastPrompt;
-    if (info.title && info.cwd && info.tokens && info.lastPrompt) break;
+    // who spoke last: an assistant text reply means the chat finished and is waiting for you
+    if (!info.lastRole && !o.isSidechain && (o.type === 'user' || o.type === 'assistant')) {
+      const c = o.message?.content;
+      const text = o.type === 'assistant' && Array.isArray(c) ? c.filter((b) => b.type === 'text' && b.text?.trim()).map((b) => b.text).join(' ') : '';
+      const toolResult = o.type === 'user' && Array.isArray(c) && c.some((b) => b.type === 'tool_result');
+      if (o.type === 'assistant' && text) { info.lastRole = 'assistant'; info.lastReply = text; info.lastReplyAt = Date.parse(o.timestamp) || 0; }
+      else if (o.type === 'user' && !toolResult) info.lastRole = 'user';
+    }
+    if (info.title && info.cwd && info.tokens && info.lastPrompt && info.lastRole) break;
   }
   return info;
 }
@@ -411,6 +419,11 @@ function syncOpenChats() {
         lastEventAt: Math.min(mtime, r.updatedAt || mtime), startedAt: r.startedAt || mtime, seeded: true, titleCheckedAt: now,
         homeCwd: r.cwd || '',
       });
+      // a reply from the last hour that came after your last message still counts as new after a restart
+      if (info.lastRole === 'assistant' && info.lastReplyAt && now - info.lastReplyAt < 3600000 && r.status !== 'busy') {
+        s.doneAt = info.lastReplyAt;
+        s.say = { text: short(info.lastReply.replace(/[#*`_>|]/g, '').replace(/\s+/g, ' ').trim(), 220), ts: info.lastReplyAt };
+      }
       sessions.set(s.id, s);
       markDirty(s.id);
     }

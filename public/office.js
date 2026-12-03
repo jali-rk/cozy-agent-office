@@ -1211,7 +1211,7 @@ function desiredFor(c, now) {
 function actionLive(a, now) { return a && (!a.done || now - (a.endedAt || 0) < LINGER_MS); }
 
 function desiredMain(c, s, now) {
-  if (s.ended || s.status === 'ended') return { place: 'door' };
+  if (s.ended || s.status === 'ended' || isHome(s)) return { place: 'door' };
   if (s.status === 'waiting') return { place: 'desk', pose: 'wave', urgent: true };
   // talking to another agent: walk over to them
   if (s.talk && now < s.talk.until) {
@@ -1522,7 +1522,7 @@ function findPath(sx, sy, gx, gy) {
 // ---------- syncing characters with sessions ----------
 function syncChars(fromSnapshot) {
   for (const s of sessions.values()) {
-    if (!chars.has(s.id)) makeChar(s.id, s.id, null, !fromSnapshot && snapshotDone);
+    if (!chars.has(s.id) && !isHome(s)) makeChar(s.id, s.id, null, !fromSnapshot && snapshotDone);
     for (const st of Object.values(s.subagents || {})) {
       const key = s.id + '/' + st.id;
       if (!chars.has(key)) makeChar(key, s.id, st.id, true);
@@ -1692,6 +1692,13 @@ function draw(t) {
       ctx.strokeStyle = 'rgba(255,90,90,.85)'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.ellipse(c.x, c.y - 1, r, r / 2.6, 0, 0, Math.PI * 2); ctx.stroke();
     }
+    if (hasNewReply(s) && c.alpha > 0.3) {
+      const k = (t / 1500) % 1;
+      ctx.strokeStyle = `rgba(255,255,255,${0.55 * (1 - k)})`; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.ellipse(c.x, c.y - 1, 6 + k * 6, (6 + k * 6) / 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y - 1, 7, 7 / 2.6, 0, 0, Math.PI * 2); ctx.stroke();
+    }
     if (c.sessionId === spotId && c.sessionId !== selectedId) {
       const r = 10 + Math.sin(t / 160) * 1.5;
       ctx.fillStyle = 'rgba(139,123,255,.22)'; ctx.beginPath(); ctx.ellipse(c.x, c.y - 1, r, r / 2.6, 0, 0, Math.PI * 2); ctx.fill();
@@ -1773,15 +1780,17 @@ function draw(t) {
     c.tagA = (c.tagA ?? 0.42) + ((solid ? 1 : 0.42) - (c.tagA ?? 0.42)) * 0.25;
     if (labelMode !== 'off' && !c.sub) {
       ctx.globalAlpha = baseA * c.tagA;
-      tag(fx, fy + 6, shortText(titleOf(s), 26), s.status === 'waiting' ? '#5a2030' : 'rgba(20,18,28,.85)', '#ece8f6', 11, s.account?.toUpperCase(), c.key);
+      const acct = multiAccount() ? (s.account || 'a').toUpperCase() : null;
+      if (focus) nameCard(fx, fy + 6, titleOf(s), s.project, acct, c.key, s.status === 'waiting');
+      else tag(fx, fy + 6, shortText(titleOf(s), 26), s.status === 'waiting' ? '#5a2030' : 'rgba(20,18,28,.85)', '#ece8f6', 11, acct, c.key);
     }
     ctx.globalAlpha = baseA;
     let text = null, bg = '#f4f1ff', fg = '#1d1a26';
     if (!c.sub && s.status === 'waiting') {
-      text = '❗ Needs you' + (focus || labelMode === 'all' ? ': ' + shortText(s.waitingFor || '', 40) : ''); bg = '#ff6b6b'; fg = '#fff';
+      text = '❗ Needs you' + (labelMode === 'all' ? ': ' + shortText(s.waitingFor || '', 40) : ''); bg = '#ff6b6b'; fg = '#fff';
     } else {
       const nowD = Date.now();
-      const full = focus || labelMode === 'all';
+      const full = labelMode === 'all';   // on hover the details go in the tooltip; the bubble stays an icon
       const a = c.sub ? st?.activity : s.activity;
       const live = actionLive(a, nowD);
       const say = !c.sub && s.say && nowD - s.say.ts < 6000 ? s.say.text : null;
@@ -1796,18 +1805,23 @@ function draw(t) {
       else if (!c.sub && s.status === 'idle') { const it = idleText(c); text = full ? it + ' · ' + ago(s.lastEventAt) : it.split(' ')[0]; bg = '#e6e1f5'; }
       if (c.sub && full && st) text = (text ? text + '  ' : '') + '· ' + shortText(st.description || st.type, 30);
     }
+    if (fresh && !focus && labelMode !== 'all') text = null;   // the tick replaces the bubble, so nothing competes with it
     if (text) bubble(hx, hy - 4 + (s.status === 'waiting' && !c.sub ? Math.sin(t / 180) * 2 : 0), text, bg, fg);
     if (fresh && c.alpha > 0.3) {
-      // a blue ✓ badge next to the head, with a soft pulse: "I finished, have a look"
-      const [bx, by] = toScreen(c.x + 8, c.y - 27);
-      const r = 8.5, pulse = (t / 1400) % 1;
-      ctx.globalAlpha = baseA * (1 - pulse) * 0.6;
-      ctx.strokeStyle = '#4fb3ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(bx, by, r + pulse * 9, 0, Math.PI * 2); ctx.stroke();
+      // minimal but easy to spot: a black dot with a white tick and a thin white ring, floating gently
+      // above the head (it replaces the activity bubble), with a soft ripple
+      const bob = Math.sin(t / 420) * 2;
+      const [bx, by0] = toScreen(c.x, c.y - 27);
+      const by = (text ? by0 - 34 : by0 - 12) + bob;
+      const r = 8, pulse = (t / 1500) % 1;
+      ctx.globalAlpha = baseA * (1 - pulse) * 0.5;
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(bx, by, r + 2 + pulse * 9, 0, Math.PI * 2); ctx.stroke();
       ctx.globalAlpha = baseA;
-      ctx.fillStyle = '#0d1a2a'; ctx.beginPath(); ctx.arc(bx, by, r + 1.5, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#4fb3ff'; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(bx - 4, by + 0.3); ctx.lineTo(bx - 1, by + 3.2); ctx.lineTo(bx + 4.2, by - 2.8); ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.arc(bx + 1, by + 2, r + 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(bx, by, r + 1.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#16121c'; ctx.beginPath(); ctx.arc(bx, by, r, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(bx - 3.6, by + 0.3); ctx.lineTo(bx - 1, by + 3); ctx.lineTo(bx + 3.8, by - 2.6); ctx.stroke();
       ctx.lineCap = 'butt';
     }
     if (c.sessionId === spotId && !c.sub) {
@@ -1874,7 +1888,7 @@ function drawMini(t) {
   for (const c of chars.values()) {
     if (c.x === null || c.alpha < 0.2) continue;
     const s = sessions.get(c.sessionId);
-    const col = s?.status === 'waiting' ? '#ff6b6b' : s?.status === 'working' ? '#5fe0a0' : hasNewReply(s) ? '#4fb3ff' : '#ffcf7a';
+    const col = s?.status === 'waiting' ? '#ff6b6b' : s?.status === 'working' ? '#5fe0a0' : hasNewReply(s) ? '#ffffff' : '#cdbfa6';
     const r = c.sub ? 1.6 : 2.6;
     const x = m.x + c.x * m.sc, y = m.y + (c.y - 6) * m.sc;
     if (s?.status === 'waiting') { ctx.fillStyle = 'rgba(255,107,107,.35)'; ctx.beginPath(); ctx.arc(x, y, 5 + Math.sin(t / 200) * 1.5, 0, 7); ctx.fill(); }
@@ -1926,6 +1940,32 @@ function bubble(x, y, text, bg, fg) {
   ctx.fillStyle = bg; roundRect(x - w / 2, y - h, w, h, 6); ctx.fill();
   ctx.beginPath(); ctx.moveTo(x - 4, y - 1); ctx.lineTo(x + 4, y - 1); ctx.lineTo(x, y + 4); ctx.fill();
   ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.fillText(text, x, y - h / 2);
+}
+// The hovered or selected agent's label: the chat title, bold, with its project folder underneath.
+function nameCard(x, y, title, project, badge, key, waiting) {
+  const t = shortText(title, 40), p = '📁 ' + shortText(project || '', 36);
+  ctx.font = '700 14px ui-sans-serif, -apple-system, sans-serif';
+  const tw = ctx.measureText(t).width;
+  ctx.font = '600 12px ui-sans-serif, -apple-system, sans-serif';
+  const pw = ctx.measureText(p).width;
+  const bw = badge ? 18 : 0;
+  const w = Math.max(tw + bw, pw) + 20, h = 40;
+  const top = freeY(x, y - 8, w, h, h + 2);
+  ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.98);
+  ctx.fillStyle = 'rgba(0,0,0,.35)'; roundRect(x - w / 2 + 1, top + 2, w, h, 8); ctx.fill();
+  ctx.fillStyle = waiting ? '#5a2030' : '#1b1826'; roundRect(x - w / 2, top, w, h, 8); ctx.fill();
+  ctx.strokeStyle = waiting ? '#ff8a8a' : 'rgba(255,255,255,.22)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  let tx = x - w / 2 + 9;
+  if (badge) {
+    ctx.fillStyle = badge === 'A' ? '#4f7bd9' : '#8e6bd9'; roundRect(tx, top + 7, 14, 14, 3); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.font = '700 9.5px ui-sans-serif, sans-serif'; ctx.textAlign = 'center'; ctx.fillText(badge, tx + 7, top + 14.5);
+    ctx.textAlign = 'left'; tx += bw;
+  }
+  ctx.fillStyle = '#ffffff'; ctx.font = '700 14px ui-sans-serif, -apple-system, sans-serif'; ctx.fillText(t, tx, top + 14);
+  ctx.fillStyle = '#d6d0ea'; ctx.font = '600 12px ui-sans-serif, -apple-system, sans-serif'; ctx.fillText(p, x - w / 2 + 9, top + 30);
+  ctx.textAlign = 'center';
+  if (key) tagHits.push({ key, x: x - w / 2, y: top, w, h });
 }
 const tagHits = [];   // where each name tag was drawn this frame, so hovering a tag works too
 function tag(x, y, text, bg, fg, size, badge, key) {
@@ -2034,8 +2074,9 @@ function showTooltip(c, e) {
     html = `<b>Helper: ${esc(st?.type || 'agent')}</b><div>${esc(st?.description || '')}</div><div class="muted">Working for “${esc(titleOf(s))}”</div>`
       + (st?.activity ? `<div style="margin-top:4px">${esc(KIND[st.activity.kind]?.icon || '')} ${esc(st.activity.label)}</div>` : '');
   } else {
-    html = `<b>${esc(titleOf(s))}</b><div class="muted">${esc(s.project)} · account ${esc((s.account || '').toUpperCase())}${whereOf(s) ? ' · ' + whereOf(s) : ''}</div>`
-      + `<div style="margin-top:4px">${esc(stepText(s))}</div><div class="muted" style="margin-top:4px">Click for details · double-click to follow</div>`;
+    html = `<div class="tt-title">${esc(titleOf(s))}</div>`
+      + `<div class="tt-where"><span class="tt-folder">📁 ${esc(s.project)}</span>${acctBadge(s)}${whereOf(s) ? `<span class="muted">${whereOf(s)}</span>` : ''}</div>`
+      + `<div class="tt-doing">${esc(stepText(s))}</div><div class="tt-hint">Click for details · double-click to follow</div>`;
   }
   tooltip.innerHTML = html;
   tooltip.hidden = false;
@@ -2054,6 +2095,31 @@ function saveSeen() {
 const hasNewReply = (s) => !!s && s.status === 'idle' && !!s.doneAt && (seenReplies[s.id] || 0) < s.doneAt;
 function markSeen(id) { const s = sessions.get(id); if (s?.doneAt && (seenReplies[id] || 0) < s.doneAt) { seenReplies[id] = Date.now(); saveSeen(); } }
 function markAllSeen() { for (const s of sessions.values()) if (hasNewReply(s)) seenReplies[s.id] = Date.now(); saveSeen(); renderPanel(); }
+// ---------- going home: hide quiet chats from the office until they're used again ----------
+// VS Code can keep a chat's process running long after you've stopped using it, so the office can't
+// always tell it's "closed". Agents go home by hand ("Send home") or after a long idle time, and walk
+// back in by themselves as soon as their chat gets a new message.
+const HOME_KEY = 'agentOffice.home', AUTO_HOME_KEY = 'agentOffice.autoHomeHours';
+const sentHome = (() => { try { return JSON.parse(localStorage.getItem(HOME_KEY)) || {}; } catch { return {}; } })();
+let autoHomeHours = (() => { const v = localStorage.getItem(AUTO_HOME_KEY); return v === null ? 3 : Number(v); })();
+const saveHome = () => { try { localStorage.setItem(HOME_KEY, JSON.stringify(sentHome)); } catch {} };
+function isHome(s) {
+  if (!s || s.status === 'ended') return false;
+  if (s.status === 'working' || s.status === 'waiting') {            // it's being used again: come back
+    if (sentHome[s.id]) { delete sentHome[s.id]; saveHome(); }
+    return false;
+  }
+  if (sentHome[s.id]) return true;
+  if (autoHomeHours > 0 && !hasNewReply(s) && Date.now() - (s.lastEventAt || 0) > autoHomeHours * 3600000) return true;
+  return false;
+}
+function sendHome(id) { sentHome[id] = Date.now(); saveHome(); if (selectedId === id) selectedId = null; renderPanel(); }
+function callBack(id) {
+  delete sentHome[id];
+  const s = sessions.get(id);
+  if (s && isHome(s)) s.lastEventAt = Date.now();    // auto-home: treat "call back" as fresh activity
+  saveHome(); syncChars(false); renderPanel();
+}
 const replyText = (s) => (s.say && s.say.ts >= (s.turnStartedAt || 0) ? s.say.text : '');
 
 function select(id, center) {
@@ -2130,7 +2196,9 @@ function scheduleRender() { if (!renderTimer) renderTimer = setTimeout(() => { r
 setInterval(renderPanel, 1000);
 
 function renderPanel() {
-  const all = [...sessions.values()].filter((s) => s.status !== 'ended');
+  syncChars(false);
+  const home = [...sessions.values()].filter(isHome).sort((a, b) => b.lastEventAt - a.lastEventAt);
+  const all = [...sessions.values()].filter((s) => s.status !== 'ended' && !isHome(s));
   const waiting = all.filter((s) => s.status === 'waiting');
   const working = all.filter((s) => s.status === 'working');
   const fresh = all.filter(hasNewReply).sort((a, b) => a.doneAt - b.doneAt);
@@ -2139,7 +2207,7 @@ function renderPanel() {
   const countsHTML =
     `<button class="chip" data-go="all" title="Show the whole office">${all.length} agent${all.length === 1 ? '' : 's'}</button>`
     + (waiting.length ? `<button class="chip red" data-go="waiting" title="Go to the agent that needs you">❗ ${waiting.length} need${waiting.length === 1 ? 's' : ''} you</button>` : '')
-    + (fresh.length ? `<button class="chip blue" data-go="replies" title="Go to the agent that finished first">✉ ${fresh.length} new repl${fresh.length === 1 ? 'y' : 'ies'}</button>` : '')
+    + (fresh.length ? `<button class="chip blue" data-go="replies" title="Go to the agent that finished first">✉️ ${fresh.length} new repl${fresh.length === 1 ? 'y' : 'ies'}</button>` : '')
     + `<button class="chip green" data-go="work" title="Show the work floor"><span class="dot working"></span>${working.length} working</button>`
     + (idle.length + fresh.length ? `<button class="chip idle" data-go="break" title="Show the break room (B)">☕ ${idle.length + fresh.length} on a break</button>` : '')
     + (helpers ? `<span class="chip plain">🧢 ${helpers} helper${helpers === 1 ? '' : 's'}</span>` : '');
@@ -2147,9 +2215,10 @@ function renderPanel() {
   if (countsEl.innerHTML !== countsHTML) countsEl.innerHTML = countsHTML;
   document.getElementById('empty').hidden = all.length > 0 || !snapshotDone;
 
+  if (document.activeElement?.tagName === 'SELECT' && panel.contains(document.activeElement)) return;   // don't close an open dropdown
   const keepScroll = panel.scrollTop;
   const sel = selectedId && sessions.get(selectedId);
-  panel.innerHTML = sel ? detailHTML(sel) : listHTML(waiting, working, idle, fresh);
+  panel.innerHTML = sel ? detailHTML(sel) : listHTML(waiting, working, idle, fresh, home);
   panel.scrollTop = keepScroll;
   panel.querySelectorAll('[data-id]').forEach((el) => { el.onclick = () => select(el.dataset.id, true); });
   panel.querySelectorAll('button.go[data-go]').forEach((el) => { el.onclick = (e) => { e.stopPropagation(); zoomZone(el.dataset.go); }; });
@@ -2159,10 +2228,25 @@ function renderPanel() {
   if (back) back.onclick = () => { selectedId = null; follow = false; renderPanel(); };
   const fol = panel.querySelector('.follow');
   if (fol) fol.onclick = () => { follow = !follow; renderPanel(); };
+  panel.querySelectorAll('[data-home]').forEach((el) => { el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); sendHome(el.dataset.home); }; });
+  panel.querySelectorAll('[data-callback]').forEach((el) => { el.onclick = (e) => { e.preventDefault(); e.stopPropagation(); callBack(el.dataset.callback); }; });
+  const auto = panel.querySelector('#auto-home');
+  if (auto) auto.onchange = () => { autoHomeHours = Number(auto.value); try { localStorage.setItem(AUTO_HOME_KEY, String(autoHomeHours)); } catch {} renderPanel(); };
 }
 
 const projColor = (p) => shade(pick(RUGS, hash(p || '')), 40);
-const acctBadge = (s) => `<span class="acct ${s.account === 'b' ? 'b' : 'a'}" title="Account ${esc((s.account || 'a').toUpperCase())}">${esc((s.account || 'a').toUpperCase())}</span>`;
+// Which Claude Code account a chat belongs to (A = ~/.claude, B = ~/.claude-b, …). Only shown while chats from
+// more than one account are open; with a single account the letter would mean nothing.
+let multiCache = { at: 0, v: false };
+function multiAccount() {
+  const now = performance.now();
+  if (now - multiCache.at > 500) multiCache = { at: now, v: new Set([...sessions.values()].filter((x) => x.status !== 'ended').map((x) => x.account || 'a')).size > 1 };
+  return multiCache.v;
+}
+const acctName = (a) => (a === 'a' ? 'your main Claude Code account (~/.claude)' : `Claude Code account ${a.toUpperCase()} (~/.claude-${a})`);
+const acctBadge = (s) => (multiAccount()
+  ? `<span class="acct ${s.account === 'b' ? 'b' : 'a'}" title="${esc(acctName(s.account || 'a'))}">${esc((s.account || 'a').toUpperCase())}</span>`
+  : '');
 const avatarHTML = (s) => `<div class="av"><img src="${avatar(s.id)}" alt=""></div>`;
 function cardHTML(s) {
   const done = (s.todos || []).filter((t) => t.status === 'completed').length;
@@ -2180,7 +2264,7 @@ function cardHTML(s) {
 function idleCardHTML(s) {
   const c = chars.get(s.id);
   const doing = c ? idleText(c) : '';
-  return `<div class="card compact s-idle" data-id="${esc(s.id)}" style="--proj:${projColor(s.project)}" title="📁 ${esc(s.project)} · account ${esc((s.account || 'a').toUpperCase())}">
+  return `<div class="card compact s-idle" data-id="${esc(s.id)}" style="--proj:${projColor(s.project)}" title="📁 ${esc(s.project)}">
     <div class="av"><img src="${avatar(s.id)}" alt=""></div>
     <div><div class="title"><span>${esc(titleOf(s))}</span>${acctBadge(s)}</div><div class="step">${esc(doing || 'Idle')}</div></div>
     <div class="since" title="Last active">${esc(ago(s.lastEventAt).replace(' ago', ''))}</div></div>`;
@@ -2195,13 +2279,25 @@ function replyCardHTML(s) {
       ${r ? `<div class="reply">“${esc(shortText(r, 160))}”</div>` : '<div class="step">Finished and replied</div>'}
     </div></div>`;
 }
-function listHTML(waiting, working, idle, fresh = []) {
+function homeRowHTML(s) {
+  return `<div class="card compact s-home" data-id="${esc(s.id)}" style="--proj:${projColor(s.project)}" title="📁 ${esc(s.project)}">
+    <div class="av"><img src="${avatar(s.id)}" alt=""></div>
+    <div><div class="title"><span>${esc(titleOf(s))}</span>${acctBadge(s)}</div><div class="step">🏠 Last active ${esc(ago(s.lastEventAt))}</div></div>
+    <button class="go" data-callback="${esc(s.id)}" title="Bring this agent back into the office">Call back</button></div>`;
+}
+function listHTML(waiting, working, idle, fresh = [], home = []) {
   const n = waiting.length + working.length + idle.length + fresh.length;
-  let h = `<div class="panel-head"><h2>Agents</h2><span>${n} open chat${n === 1 ? '' : 's'}</span></div>`;
+  const total = n + home.length;
+  let h = `<div class="panel-head"><h2>Agents</h2><span>${total} open chat${total === 1 ? '' : 's'}${home.length ? ` · ${home.length} at home` : ''}</span></div>`;
   if (waiting.length) h += `<section class="group waiting"><h3>Needs you <em>${waiting.length}</em></h3>${waiting.map(cardHTML).join('')}</section>`;
   if (fresh.length) h += `<section class="group replies"><h3>Replied, ready for you <em>${fresh.length}</em><button class="go" data-mark-all>Mark all as read</button></h3>${fresh.map(replyCardHTML).join('')}</section>`;
   h += `<section class="group"><h3>Working <em>${working.length}</em></h3>${working.length ? working.map(cardHTML).join('') : '<div class="empty-note">Nobody is working right now.</div>'}</section>`;
   if (idle.length) h += `<section class="group"><h3>On a break <em>${idle.length}</em><button class="go" data-go="break">Show them</button></h3>${idle.map(idleCardHTML).join('')}</section>`;
+  const opts = [[0, 'never'], [1, 'after 1 hour'], [3, 'after 3 hours'], [8, 'after 8 hours'], [24, 'after a day']];
+  h += `<section class="group home"><h3>Gone home <em>${home.length}</em></h3>
+    ${home.length ? home.map(homeRowHTML).join('') : '<div class="empty-note">Nobody. Agents you send home, or that stay idle for a long time, wait here and come back when you use their chat again.</div>'}
+    <label class="auto-home">Idle agents go home <select id="auto-home">${opts.map(([v, l]) => `<option value="${v}" ${v === autoHomeHours ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  </section>`;
   return h;
 }
 function detailHTML(s) {
@@ -2214,7 +2310,7 @@ function detailHTML(s) {
   <div class="detail-head">${avatarHTML(s)}<div>
     <div class="title">${esc(titleOf(s))}</div>
     <div class="meta"><span class="dot ${s.status}"></span><span>📁 ${esc(s.project)}</span>${acctBadge(s)}${whereOf(s) ? `<span>${whereOf(s)}</span>` : ''}</div>
-    <div class="meta">${s.tokens ? `Memory in use: ${Math.round(s.tokens / 1000)}k tokens · ` : ''}<a href="#" class="follow" style="color:var(--accent)">${follow ? 'Stop following' : 'Follow with camera'}</a></div>
+    <div class="meta">${s.tokens ? `Memory in use: ${Math.round(s.tokens / 1000)}k tokens · ` : ''}<a href="#" class="follow" style="color:var(--accent)">${follow ? 'Stop following' : 'Follow with camera'}</a>${s.status === 'idle' ? (isHome(s) ? ` · <a href="#" data-callback="${esc(s.id)}" style="color:var(--accent)">Call back</a>` : ` · <a href="#" data-home="${esc(s.id)}" style="color:var(--accent)" title="Walk out until you use this chat again">🏠 Send home</a>`) : ''}</div>
   </div></div>
   <div class="now ${s.status === 'waiting' ? 'waiting' : ''}"><small>Right now${s.status === 'working' && s.phase ? ' · ' + esc(s.phase.label) + (s.phase.kind === 'run' && s.phase.station ? ' at the ' + esc(RUN_STATION[s.phase.station]?.name.toLowerCase() || '') : '') : ''}</small>${esc(stepText(s))}
     ${s.say && s.status === 'working' ? `<div class="said">🗨️ “${esc(s.say.text)}”</div>` : replyText(s) && s.status === 'idle' ? `<div class="said">Its last reply: “${esc(replyText(s))}”</div>` : ''}</div>

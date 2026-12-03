@@ -74,7 +74,9 @@ Cozy Agent Office watches every Claude Code account it can find:
 - the folder in `CLAUDE_CONFIG_DIR`,
 - and any folders you list in `AGENT_OFFICE_CONFIG_DIRS` (separated like `PATH`).
 
-Open chats in all of them appear automatically. For live details (what each chat is doing right now), each account needs the hook:
+Open chats in all of them appear automatically. While chats from more than one account are open, each name tag shows a small
+letter for its account (**A** for `~/.claude`, **B** for `~/.claude-b`, and so on); with one account the letter is hidden.
+For live details (what each chat is doing right now), each account needs the hook:
 `agent-office install` adds it to every account it finds, or install the plugin in each account.
 A chat from an account without the hook still shows, as working or idle, using Claude Code's own list of open chats.
 
@@ -93,7 +95,16 @@ A chat from an account without the hook still shows, as working or idle, using C
 | Washroom door (🚻) | An idle agent popped out for a few minutes; the light over the door is red while it's in use |
 
 A red ring and **Needs you** mean the chat is waiting for your permission or answer.
-Name tags stay see-through so they don't clutter the view; hover an agent or its tag to bring it forward.
+A ✓ floating above an agent (a dark dot with a white tick, and a faint ring on the floor) means it finished a task and its
+reply is waiting for you; the **✉️ new replies** button
+and the **Replied, ready for you** list take you there. Clicking the agent, or sending that chat a new message, clears it.
+
+**Going home.** An agent walks out through the front door when its chat closes. VS Code can keep a chat running in the
+background long after you've stopped using it, so agents also go home after a long idle time (3 hours by default; change it
+at the bottom of the side list), or when you press **🏠 Send home** in an agent's details. They come back by themselves as
+soon as you use that chat again, or with **Call back**.
+Name tags stay see-through so they don't clutter the view. Hover an agent or its tag to see who it is: the chat title in bold
+with its project folder underneath, and a tooltip with what it's doing right now.
 The lighting follows your clock: sunbeams through the windows by day, warm lamps and a soft glow from the walls in the evening.
 Click a character for its details: its current step, todo list, files touched, helpers and timeline.
 

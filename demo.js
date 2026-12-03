@@ -158,20 +158,24 @@ async function clinic2() {
   s.prompt('What does the SMS reminder job do?');
   await sleep(800);
   await s.bash('Read the reminder job', 'cat jobs/sms.ts', 1500);
+  s.say('The job texts each patient a reminder 24 hours before their appointment, and again 2 hours before if they have not confirmed.');
+  await sleep(1500);
   s.ev('Stop');
 }
 
-async function idleOne(id, project, account, title, prompt, desc, cmd) {
+async function idleOne(id, project, account, title, prompt, desc, cmd, reply) {
   // agents that did one small thing and are now free, so the break room has players
   const s = mk(id, project, account, 'claude-vscode', title);
   s.ev('SessionStart', { source: 'resume' });
   s.prompt(prompt);
   await sleep(800);
   await s.bash(desc, cmd, 1200);
+  if (reply) s.say(reply);
+  await sleep(1500);
   s.ev('Stop');
 }
 
 console.log(`Demo running against http://127.0.0.1:${PORT}`);
 bakery(); papers(); clinic(); clinic2(); fiton();
-idleOne('demo-logo', 'bakery-website', 'a', 'Logo colour options', 'Suggest three colour options for the café logo', 'Read the brand notes', 'cat brand.md');
-idleOne('demo-report', 'quiz-app', 'b', 'Weekly progress summary', 'Summarise this week of commits', 'List this week of commits', 'git log --since=7.days --oneline');
+idleOne('demo-logo', 'bakery-website', 'a', 'Logo colour options', 'Suggest three colour options for the café logo', 'Read the brand notes', 'cat brand.md', 'Here are three options: warm terracotta with cream, deep green with gold, and soft peach with charcoal. I would go with the green and gold.');
+idleOne('demo-report', 'quiz-app', 'b', 'Weekly progress summary', 'Summarise this week of commits', 'List this week of commits', 'git log --since=7.days --oneline', 'This week: the quiz timer, a new results page and three bug fixes. Next up is the parents dashboard.');
